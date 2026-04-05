@@ -1,0 +1,18 @@
+{
+  "Comun": {
+    "min_propiedades": 0,
+    "max_propiedades": 1
+  },
+  "Raro": {
+    "min_propiedades": 1,
+    "max_propiedades": 1
+  },
+  "Epico": {
+    "min_propiedades": 1,
+    "max_propiedades": 2
+  },
+  "Legendario": {
+    "min_propiedades": 2,
+    "max_propiedades": 3
+  }
+}

@@ -1,0 +1,53 @@
+# Python
+__pycache__/
+*.py[cod]
+*.pyo
+*.pyd
+
+# Virtual envs
+.venv/
+venv/
+env/
+
+# Build outputs
+build/
+build_final/
+dist/
+release_final/
+installer/build/
+*.spec.bak
+*.tmp
+
+# Logs and temp files
+*.log
+build_last.log
+build_sleep.log
+q
+temp_segment.py
+_patch_update.py
+
+# Local recovery / decompile artifacts
+recovered_pyc/
+recover_*.py
+check_decompyle3.py
+system_maker_decompiled.py
+*.recovered.py
+*.recovered2.py
+*.bak_*
+
+# Local saves / runtime data
+saves/
+characterworkbench/saves/
+
+# OS / editor
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
+
+# Project backups created during local iteration
+Backups/
+*_backup_*.py
+
+# Generated texture caches
+assets/texturepacks_cache/
