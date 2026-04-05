@@ -18,6 +18,7 @@ from kivy.uix.button import Button
 from kivy.metrics import dp
 import os
 import sys
+import ctypes
 from kivy.resources import resource_add_path
 from kivy.resources import resource_find
 from kivy.clock import Clock
@@ -113,16 +114,27 @@ def _configure_window_icon():
             continue
         try:
             Window.set_icon(icon_path)
-            return
+            return icon_path
         except Exception:
             continue
+    return None
+
+
+def _configure_windows_app_id():
+    if os.name != "nt":
+        return
+    try:
+        ctypes.windll.shell32.SetCurrentProcessExplicitAppUserModelID("coffeesanddragons.RollForge")
+    except Exception:
+        pass
 
 
 _configure_asset_paths()
 _register_font_safe("MonExtraBold", "Montserrat-ExtraBold.ttf")
 _register_font_safe("MonSemiBold", "Montserrat-SemiBold.ttf")
 _register_font_safe("MonBold", "Montserrat-Bold.ttf")
-_configure_window_icon()
+_configure_windows_app_id()
+APP_ICON_PATH = _configure_window_icon()
 
 
 def _patch_textinput_tab_behavior():
@@ -158,6 +170,8 @@ class RollForgeApp(App):
         Se ejecuta al iniciar la app.
         Debe devolver el widget raíz.
         """
+        if APP_ICON_PATH:
+            self.icon = APP_ICON_PATH
 
         # 🔹 Creamos el administrador de pantallas
         # Usamos NoTransition para evitar posibles bugs visuales
