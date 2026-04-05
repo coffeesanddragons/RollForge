@@ -26,4 +26,3 @@ pyinstaller --noconfirm RollForge.spec
 
 ## Notas
 - Las carpetas `assets`, `data` y `saves` se manejan fuera del ejecutable.
-- El repositorio contiene el código fuente; la build compilada puede publicarse en `Releases` de GitHub.
