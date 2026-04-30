@@ -123,7 +123,7 @@ class CustomSheetScreen(Screen):
         self.add_widget(self._side_menu_layer)
 
         panel = BoxLayout(orientation="vertical", spacing=dp(8), padding=dp(8), size_hint=(None, None), width=dp(230))
-        panel.height = dp(270)
+        panel.height = dp(318)
         self._style_panel(panel, fill=(0.14, 0.10, 0.09, 0.95), border=(0.90, 0.76, 0.62, 0.18), radius=dp(14))
 
         btn_menu = GoldButton(text="Menú", size_hint=(1, None), height=dp(40))
@@ -131,7 +131,8 @@ class CustomSheetScreen(Screen):
         btn_systems = GoldButton(text="Sistemas", size_hint=(1, None), height=dp(40))
         btn_load = GoldButton(text="Cargar personaje", size_hint=(1, None), height=dp(40))
         btn_save = GoldButton(text="Guardar personaje", size_hint=(1, None), height=dp(40))
-        for btn in (btn_back, btn_menu, btn_systems, btn_load, btn_save):
+        btn_session = GoldButton(text="Partida", size_hint=(1, None), height=dp(40))
+        for btn in (btn_back, btn_menu, btn_systems, btn_load, btn_save, btn_session):
             self._style_button(btn)
             panel.add_widget(btn)
 
@@ -143,6 +144,7 @@ class CustomSheetScreen(Screen):
         self._btn_systems = btn_systems
         self._btn_load = btn_load
         self._btn_save = btn_save
+        self._btn_session = btn_session
 
         toggle = GoldButton(text="≡", size_hint=(None, None), width=dp(44), height=dp(120))
         self._style_button(toggle)
@@ -158,6 +160,7 @@ class CustomSheetScreen(Screen):
         btn_systems.bind(on_release=lambda *_: self.open_system_popup())
         btn_load.bind(on_release=lambda *_: self.open_character_popup())
         btn_save.bind(on_release=lambda *_: self.save_character_popup())
+        btn_session.bind(on_release=lambda *_: self._go_session())
         self._sync_side_buttons()
 
     def _layout_side_menu(self, *_args):
@@ -174,7 +177,7 @@ class CustomSheetScreen(Screen):
         self._btn_preview_back.disabled = not back_visible
         self._btn_preview_back.opacity = 1 if back_visible else 0
         self._btn_preview_back.height = dp(40) if back_visible else 0
-        buttons = [btn for btn in (self._btn_preview_back, self._btn_menu, self._btn_systems, self._btn_load, self._btn_save) if getattr(btn, "height", 0) > 0]
+        buttons = [btn for btn in (self._btn_preview_back, self._btn_menu, self._btn_systems, self._btn_load, self._btn_save, self._btn_session) if getattr(btn, "height", 0) > 0]
         self._side_panel.height = dp(16) + len(buttons) * dp(40) + max(0, len(buttons) - 1) * dp(8)
         self._layout_side_menu()
 
@@ -197,6 +200,10 @@ class CustomSheetScreen(Screen):
     def _go_menu(self):
         if self.manager:
             self.manager.current = "menu"
+
+    def _go_session(self):
+        if self.manager and "map_session" in self.manager.screen_names:
+            self.manager.current = "map_session"
 
     def _return_from_preview(self):
         self._preview_mode = False

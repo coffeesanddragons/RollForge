@@ -38,6 +38,8 @@ class TokenState:
     size_cells: int = 1
     vision_cells: int = 6
     reveals_fog: bool = True
+    combat_attr: str = ""
+    stats: dict[str, Any] = field(default_factory=dict)
 
     def to_dict(self) -> dict[str, Any]:
         return asdict(self)
@@ -63,6 +65,10 @@ class RoomState:
     tokens: dict[str, TokenState] = field(default_factory=dict)
     fog: FogState = field(default_factory=FogState)
     forge_items: list[dict[str, Any]] = field(default_factory=list)
+    rules: list[str] = field(default_factory=list)
+    rule_suggestions: list[dict[str, Any]] = field(default_factory=list)
+    combat_state: dict[str, Any] = field(default_factory=dict)
+    graveyard: list[dict[str, Any]] = field(default_factory=list)
 
     def to_dict(self) -> dict[str, Any]:
         return {
@@ -75,5 +81,8 @@ class RoomState:
             "tokens": {key: value.to_dict() for key, value in self.tokens.items()},
             "fog": self.fog.to_dict(),
             "forge_items": list(self.forge_items),
+            "rules": list(self.rules),
+            "rule_suggestions": list(self.rule_suggestions),
+            "combat_state": dict(self.combat_state or {}),
+            "graveyard": list(self.graveyard or []),
         }
-

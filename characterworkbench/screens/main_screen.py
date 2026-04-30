@@ -37,6 +37,7 @@ from characterworkbench.ui.utils import data_path, saves_path, resource_path
 from kivy.core.audio import SoundLoader
 from kivy.app import App
 from systems.campaign_notes_window import CampaignNotesWindow
+import math
 
 from openpyxl import load_workbook
 import unicodedata
@@ -929,6 +930,10 @@ class MainScreen(Screen):
 
         self.char_fields["hp"] = hp_input
         self.char_fields["alma"] = alma_input
+        try:
+            self.char_fields["alma"].fbind("text", lambda *_: self._update_potencia())
+        except Exception:
+            pass
 
         # Fila global: Puntos disponibles (readonly) + Curar + Potencia
         # Enlazar raza/oficio para aplicar bonus y recalcular HP/AC/Alma
@@ -985,6 +990,13 @@ class MainScreen(Screen):
         pot_input.input_filter = "int"
         pot_input_wrap.size_hint = (None, None)
         pot_input_wrap.width = dp(80)
+        # Velocidad
+        vel_title = _make_title("Vel")
+        vel_input_wrap = _make_input()
+        vel_input = vel_input_wrap.text_input
+        vel_input.input_filter = "int"
+        vel_input_wrap.size_hint = (None, None)
+        vel_input_wrap.width = dp(72)
         self.pd_title_box = pd_title
         self.pot_title_box = pot_title
 
@@ -994,9 +1006,12 @@ class MainScreen(Screen):
         stats_row.add_widget(btn_curar)
         stats_row.add_widget(pot_title)
         stats_row.add_widget(pot_input_wrap)
+        stats_row.add_widget(vel_title)
+        stats_row.add_widget(vel_input_wrap)
 
         self.char_fields["puntos_disponibles"] = pd_input
         self.char_fields["potencia"] = pot_input
+        self.char_fields["velocidad"] = vel_input
 
         # Columna 2
         _add_field(col2, "Clase", "clase")
@@ -1250,6 +1265,10 @@ class MainScreen(Screen):
             try:
                 if getattr(self, "_system_mode", "DungeonCraft") == "D&D":
                     self._refresh_dnd_modifiers()
+            except Exception:
+                pass
+            try:
+                self._update_potencia()
             except Exception:
                 pass
 
@@ -2227,20 +2246,23 @@ class MainScreen(Screen):
         btn_load = GoldButton(text="Cargar", size_hint=(1, None), height=dp(40))
         btn_notes = GoldButton(text="Notas", size_hint=(1, None), height=dp(40))
         btn_system = GoldButton(text="Sistema", size_hint=(1, None), height=dp(40))
+        btn_session = GoldButton(text="Partida", size_hint=(1, None), height=dp(40))
         btn_menu = GoldButton(text="Menu", size_hint=(1, None), height=dp(40))
         btn_new.bind(on_release=lambda *_: self._on_side_new_character())
         btn_save.bind(on_release=lambda *_: self._on_side_save_character())
         btn_load.bind(on_release=lambda *_: self._on_side_load_character())
         btn_notes.bind(on_release=lambda *_: self._on_side_notes())
         btn_system.bind(on_release=lambda *_: self._on_side_system())
+        btn_session.bind(on_release=lambda *_: self._on_side_go_session())
         btn_menu.bind(on_release=lambda *_: self._on_side_go_menu())
-        for _btn in (btn_new, btn_save, btn_load, btn_notes, btn_system, btn_menu):
+        for _btn in (btn_new, btn_save, btn_load, btn_notes, btn_system, btn_session, btn_menu):
             _style_side_button(_btn)
         self._side_menu_panel.add_widget(btn_new)
         self._side_menu_panel.add_widget(btn_save)
         self._side_menu_panel.add_widget(btn_load)
         self._side_menu_panel.add_widget(btn_notes)
         self._side_menu_panel.add_widget(btn_system)
+        self._side_menu_panel.add_widget(btn_session)
         self._side_menu_panel.add_widget(btn_menu)
         self._side_menu_layer.add_widget(self._side_menu_panel)
 
@@ -2460,6 +2482,7 @@ class MainScreen(Screen):
         current_system = str(getattr(self, "_system_mode", "DungeonCraft") or "DungeonCraft")
         alma_value = int((self.char_fields.get("alma").text if self.char_fields.get("alma") else "0") or 0)
         potencia_value = int((self.char_fields.get("potencia").text if self.char_fields.get("potencia") else "0") or 0)
+        velocidad_value = int((self.char_fields.get("velocidad").text if self.char_fields.get("velocidad") else "0") or 0)
         payload = {
             "nombre": self.char_fields.get("nombre").text if self.char_fields.get("nombre") else "",
             "raza": self.char_fields.get("raza").text if self.char_fields.get("raza") else "",
@@ -2475,6 +2498,8 @@ class MainScreen(Screen):
             "xp_necesaria": int(self._xp_required_fn(self._level)) if hasattr(self, "_xp_required_fn") else 300,
             "puntos_atributo": int((self.char_fields.get("puntos_disponibles").text if self.char_fields.get("puntos_disponibles") else "0") or 0),
             "potencia": potencia_value,
+            "velocidad": velocidad_value,
+            "Vel": velocidad_value,
             "sistema": [current_system],
             "Fue": int(self.attr_values.get("fue", 0) or 0),
             "Des": int(self.attr_values.get("des", 0) or 0),
@@ -2521,10 +2546,32 @@ class MainScreen(Screen):
 
     def _write_character_file(self, path):
         payload = self._build_character_save_payload()
+        desired_name = self._make_character_filename(payload)
         os.makedirs(os.path.dirname(path), exist_ok=True)
         with open(path, "w", encoding="utf-8") as fh:
             json.dump(payload, fh, ensure_ascii=False, indent=2)
         self._loaded_character_path = path
+        try:
+            if desired_name and os.path.basename(path) != desired_name:
+                target_path = saves_path(desired_name)
+                if os.path.abspath(target_path) != os.path.abspath(path):
+                    os.makedirs(os.path.dirname(target_path), exist_ok=True)
+                    try:
+                        if os.path.exists(target_path) and os.path.abspath(target_path) != os.path.abspath(path):
+                            os.remove(target_path)
+                    except Exception:
+                        pass
+                    try:
+                        os.replace(path, target_path)
+                        self._loaded_character_path = target_path
+                        try:
+                            self.show_message_popup("Guardar", f"Archivo renombrado a {os.path.basename(target_path)}")
+                        except Exception:
+                            pass
+                    except Exception:
+                        pass
+        except Exception:
+            pass
         try:
             self._write_autosave()
         except Exception:
@@ -4072,7 +4119,31 @@ class MainScreen(Screen):
             self._recalc_combat_stats()
         except Exception:
             pass
+        try:
+            self._update_potencia()
+        except Exception:
+            pass
         return
+
+    def _update_potencia(self):
+        if getattr(self, "_system_mode", "DungeonCraft") == "D&D":
+            return
+        try:
+            pot_field = (getattr(self, "char_fields", {}) or {}).get("potencia")
+            if pot_field is None:
+                return
+            alma_field = (getattr(self, "char_fields", {}) or {}).get("alma")
+            try:
+                alma = int((alma_field.text if alma_field is not None else "0") or 0)
+            except Exception:
+                alma = 0
+            intel = int((getattr(self, "attr_values", {}) or {}).get("int", 0) or 0)
+            sab = int((getattr(self, "attr_values", {}) or {}).get("sab", 0) or 0)
+            potencia = (alma / 10.0) + ((sab + intel) / 2.0)
+            potencia = int(math.floor(potencia + 0.5))
+            pot_field.text = str(max(0, potencia))
+        except Exception:
+            pass
 
     def _apply_race_attribute_bonus(self):
         if getattr(self, "_system_mode", "DungeonCraft") == "D&D":
@@ -7990,6 +8061,8 @@ def _ms_apply_character_dict(self, data: dict):
                 self.char_fields["potencia"].text = str(data.get("competencia", data.get("potencia", self.char_fields["potencia"].text or "0")) or 0)
             else:
                 self.char_fields["potencia"].text = str(data.get("potencia", self.char_fields["potencia"].text or "0") or 0)
+        if self.char_fields.get("velocidad"):
+            self.char_fields["velocidad"].text = str(data.get("velocidad", data.get("Vel", self.char_fields["velocidad"].text or "0")) or 0)
     except Exception:
         pass
     try:
@@ -8007,10 +8080,17 @@ def _ms_apply_character_dict(self, data: dict):
     except Exception:
         pass
     try:
+        if target_system != "D&D":
+            self._update_potencia()
+    except Exception:
+        pass
+    try:
         if "puntos_atributo" in data and "puntos_disponibles" in self.char_fields:
             self.char_fields["puntos_disponibles"].text = str(data.get("puntos_atributo", 0) or 0)
         if "potencia" in data and "potencia" in self.char_fields:
             self.char_fields["potencia"].text = str(data.get("potencia", 0) or 0)
+        if ("velocidad" in data or "Vel" in data) and "velocidad" in self.char_fields:
+            self.char_fields["velocidad"].text = str(data.get("velocidad", data.get("Vel", 0)) or 0)
     except Exception:
         pass
     try:
@@ -8328,8 +8408,8 @@ def _ms_apply_system_mode_ui(self, recalc=True):
                     self.char_fields["potencia"].text = str(min(6, prof))
                 if self.char_fields.get("puntos_disponibles") and not str(self.char_fields["puntos_disponibles"].text or "").strip():
                     self.char_fields["puntos_disponibles"].text = str(self._dnd_points_total_for_level(getattr(self, "_level", 1)))
-            elif self.char_fields.get("potencia") and not str(self.char_fields["potencia"].text or "").strip():
-                self.char_fields["potencia"].text = "0"
+            else:
+                self._update_potencia()
     except Exception:
         pass
     try:

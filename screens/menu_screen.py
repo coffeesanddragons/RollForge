@@ -78,7 +78,9 @@ class MenuScreen(Screen):
         self.btn_custom_sheet = self.create_button("Tu hoja de personaje", "charactersheet.png")
         self.btn_map = self.create_button("Crear mapa", "mapmakericon.png")
         self.btn_system_maker = self.create_button("Constructor de hojas", "systemmaker.png")
+        self.btn_card_forge = self.create_button("Forjador de cartas", "cardskill.png")
         self.btn_cargar = self.create_button("Herramienta de combate", "combat.png")
+        self.btn_party = self.create_button("Partida en linea", "guerrero.png")
         self.btn_patreon = self.create_button("Apoya el proyecto", "goldcoin.png")
         self.btn_salir = self.create_button("Salir")
 
@@ -88,7 +90,9 @@ class MenuScreen(Screen):
         self.btn_custom_sheet.bind(on_release=self.go_to_custom_sheet)
         self.btn_map.bind(on_release=self.go_to_map_maker)
         self.btn_system_maker.bind(on_release=self.go_to_system_maker)
+        self.btn_card_forge.bind(on_release=self.go_to_card_forge)
         self.btn_cargar.bind(on_release=self.go_to_combat_tool)
+        self.btn_party.bind(on_release=self.go_to_online_party)
         self.btn_patreon.bind(on_release=self.confirm_open_patreon)
         self.btn_salir.bind(on_release=self.confirm_exit)
 
@@ -97,8 +101,10 @@ class MenuScreen(Screen):
         self.button_container.add_widget(self.btn_csheet)
         self.button_container.add_widget(self.btn_custom_sheet)
         self.button_container.add_widget(self.btn_cargar)
+        self.button_container.add_widget(self.btn_party)
         self.button_container.add_widget(self.btn_map)
         self.button_container.add_widget(self.btn_system_maker)
+        self.button_container.add_widget(self.btn_card_forge)
         self.button_container.add_widget(self.btn_patreon)
         self.button_container.add_widget(self.btn_salir)
 
@@ -110,8 +116,18 @@ class MenuScreen(Screen):
         # AÃ±adir todo
         # Layout que centrarÃ¡ vertical y horizontalmente los botones
         button_anchor = AnchorLayout(anchor_x="center", anchor_y="center")
+        self.button_scroll = ScrollView(
+            size_hint=(None, None),
+            width=dp(548),
+            height=dp(380),
+            do_scroll_x=False,
+            do_scroll_y=True,
+            bar_width=dp(5),
+            scroll_type=["bars", "content"],
+        )
+        self.button_scroll.add_widget(self.button_container)
 
-        button_anchor.add_widget(self.button_container)
+        button_anchor.add_widget(self.button_scroll)
 
         self.root_layout.add_widget(self.logo)
         self.root_layout.add_widget(button_anchor)
@@ -228,13 +244,18 @@ class MenuScreen(Screen):
             self.btn_custom_sheet,
             self.btn_map,
             self.btn_system_maker,
+            self.btn_card_forge,
             self.btn_cargar,
+            self.btn_party,
             self.btn_patreon,
             self.btn_salir,
         ):
             btn.width = content_w
             btn.height = btn_h
             btn.font_size = btn_font
+        if hasattr(self, "button_scroll"):
+            self.button_scroll.width = min(dp(548), content_w + dp(18))
+            self.button_scroll.height = min(height * 0.58, self.button_container.height + dp(6))
 
     # --------------------------------------------------
     # ðŸ” NavegaciÃ³n
@@ -251,6 +272,14 @@ class MenuScreen(Screen):
     def go_to_system_maker(self, _instance):
         if self.manager:
             self.manager.current = "system_maker"
+
+    def go_to_card_forge(self, _instance):
+        if self.manager:
+            self.manager.current = "card_forge"
+
+    def go_to_online_party(self, _instance):
+        if self.manager:
+            self.manager.current = "map_session"
 
     # --------------------------------------------------
     # âœ¨ AnimaciÃ³n POP

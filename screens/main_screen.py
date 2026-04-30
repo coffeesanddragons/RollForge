@@ -1649,7 +1649,17 @@ class MainScreen(Screen):
             inset=dp(4),
         )
 
-        for btn in (self.btn_system, self.btn_notes, self.btn_save, self.btn_load, self.btn_menu, self.btn_exit):
+        self.btn_session = GoldButton(text="Partida", font_size=sp(15))
+        self._apply_dm_button_skin(
+            self.btn_session,
+            base_rgba=(0.24, 0.18, 0.30, 0.94),
+            pressed_rgba=(0.14, 0.11, 0.20, 0.98),
+            glow_rgba=(0.82, 0.78, 0.98, 0.10),
+            border_rgba=(0.88, 0.84, 0.98, 0.18),
+        )
+        self.btn_session.bind(on_release=lambda x: self.go_to_session())
+
+        for btn in (self.btn_system, self.btn_notes, self.btn_save, self.btn_load, self.btn_session, self.btn_menu, self.btn_exit):
             if btn.parent:
                 btn.parent.remove_widget(btn)
             btn.size_hint_y = None
@@ -3016,6 +3026,14 @@ class MainScreen(Screen):
     def go_to_menu(self, instance):
         if self.manager:
             self.manager.current = "menu"
+
+    def go_to_session(self, *_args):
+        try:
+            self.close_side_tab()
+        except Exception:
+            pass
+        if self.manager and "map_session" in self.manager.screen_names:
+            self.manager.current = "map_session"
 
     def confirm_exit(self, instance):
 

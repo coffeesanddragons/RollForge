@@ -24,6 +24,7 @@ from kivy.resources import resource_find
 from kivy.clock import Clock
 from screens.main_screen import MainScreen
 from screens.menu_screen import MenuScreen
+from screens.card_forge_screen import CardForgeScreen
 from screens.map_maker import MapMakerScreen
 from screens.map_session import MapSessionScreen
 try:
@@ -182,6 +183,7 @@ class RollForgeApp(App):
         # Crear pantallas
         self.menu_screen = MenuScreen(name="menu")
         self.main_screen = MainScreen(name="main")
+        self.card_forge_screen = CardForgeScreen(name="card_forge")
         self.map_maker_screen = MapMakerScreen(name="map_maker")
         self.map_session_screen = MapSessionScreen(name="map_session")
         self.system_maker_screen = SystemMakerScreen(name="system_maker") if SystemMakerScreen is not None else None
@@ -194,6 +196,7 @@ class RollForgeApp(App):
         # Añadirlas
         self.sm.add_widget(self.menu_screen)
         self.sm.add_widget(self.main_screen)
+        self.sm.add_widget(self.card_forge_screen)
         self.sm.add_widget(self.map_maker_screen)
         self.sm.add_widget(self.map_session_screen)
         if self.system_maker_screen is not None:

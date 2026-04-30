@@ -1291,7 +1291,12 @@ class CombatScreen(Screen):
 
         )
 
-        for btn in (self.btn_notes, self.btn_load_character, self.btn_inventory, self.btn_system, self.btn_finish):
+        if not hasattr(self, "btn_session"):
+            self.btn_session = GoldButton(text="Partida", size_hint_y=None, height=dp(40))
+            self.btn_session.bind(on_release=lambda *_: self._go_session())
+            self._apply_combat_skin(self.btn_session, fill=(0.28, 0.18, 0.24, 0.96), border=(0.95, 0.80, 0.70, 0.16))
+
+        for btn in (self.btn_notes, self.btn_load_character, self.btn_inventory, self.btn_system, self.btn_session, self.btn_finish):
 
             if btn.parent:
 
@@ -10195,6 +10200,17 @@ class CombatScreen(Screen):
         bn.bind(on_release=pop.dismiss)
 
         pop.open()
+
+    def _go_session(self, *_args):
+        try:
+            self.close_side_tab()
+        except Exception:
+            pass
+        try:
+            if self.manager and "map_session" in self.manager.screen_names:
+                self.manager.current = "map_session"
+        except Exception:
+            pass
 
 
 

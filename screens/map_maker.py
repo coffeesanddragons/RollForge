@@ -3,6 +3,7 @@ import json
 import zipfile
 import ctypes
 import math
+import time
 from PIL import Image as PILImage
 from PIL import ImageDraw
 
@@ -157,6 +158,140 @@ class MapCell(Widget):
         self._update_rect_layout(self._base_rect, base_texture, base_rotation)
         self._update_rect_layout(self._overlay_rect, overlay_texture, overlay_rotation)
         self.canvas.ask_update()
+
+
+class GridCalibratorWidget(Widget):
+    def __init__(self, image_path, **kwargs):
+        super().__init__(**kwargs)
+        self.image_path = image_path
+        self.texture = None
+        self._img_pos = (0, 0)
+        self._img_size = (1, 1)
+        self._drag_mode = ""
+        self._drag_offset = (0, 0)
+        self._square_x = 0
+        self._square_y = 0
+        self._square_size = 64
+        self._zoom = 1.0
+        with self.canvas:
+            Color(0.08, 0.08, 0.10, 1)
+            self._bg = Rectangle(pos=self.pos, size=self.size)
+            Color(1, 1, 1, 1)
+            self._img_rect = Rectangle(pos=self.pos, size=self.size, texture=None)
+            self._grid_color = Color(1.0, 0.82, 0.32, 0.75)
+            self._grid_rect = Line(rectangle=(0, 0, 10, 10), width=1.2)
+            self._handle_color = Color(1.0, 0.62, 0.25, 0.95)
+            self._handle = Rectangle(pos=(0, 0), size=(dp(12), dp(12)))
+        self.bind(pos=self._refresh_canvas, size=self._refresh_canvas)
+        self._load_texture()
+        self._reset_square()
+
+    def _load_texture(self):
+        try:
+            self.texture = CoreImage(self.image_path).texture
+            self._img_rect.texture = self.texture
+        except Exception:
+            self.texture = None
+
+    def _fit_image_rect(self):
+        if self.texture is None:
+            return self.pos, self.size
+        tw = max(1.0, float(getattr(self.texture, "width", 1)))
+        th = max(1.0, float(getattr(self.texture, "height", 1)))
+        base_scale = min(self.width / tw, self.height / th) if tw and th else 1.0
+        scale = base_scale * max(0.2, float(self._zoom or 1.0))
+        w = max(1.0, tw * scale)
+        h = max(1.0, th * scale)
+        x = self.x + (self.width - w) / 2.0
+        y = self.y + (self.height - h) / 2.0
+        return (x, y), (w, h)
+
+    def set_zoom(self, value):
+        try:
+            self._zoom = max(0.25, min(8.0, float(value)))
+        except Exception:
+            self._zoom = 1.0
+        self._refresh_canvas()
+
+    def change_zoom(self, delta):
+        step = 0.15
+        self.set_zoom((self._zoom or 1.0) + (step * float(delta or 0)))
+
+    def _reset_square(self):
+        (ix, iy), (iw, ih) = self._fit_image_rect()
+        side = max(dp(20), min(iw, ih) * 0.12)
+        self._square_size = side
+        self._square_x = ix + max(0, (iw - side) * 0.5)
+        self._square_y = iy + max(0, (ih - side) * 0.5)
+        self._refresh_canvas()
+
+    def _clamp_square(self):
+        ix, iy = self._img_pos
+        iw, ih = self._img_size
+        max_size = max(dp(12), min(iw, ih))
+        self._square_size = max(dp(12), min(self._square_size, max_size))
+        self._square_x = min(max(self._square_x, ix), ix + iw - self._square_size)
+        self._square_y = min(max(self._square_y, iy), iy + ih - self._square_size)
+
+    def _refresh_canvas(self, *_args):
+        self._bg.pos = self.pos
+        self._bg.size = self.size
+        self._img_pos, self._img_size = self._fit_image_rect()
+        self._img_rect.pos = self._img_pos
+        self._img_rect.size = self._img_size
+        self._clamp_square()
+        self._grid_rect.rectangle = (self._square_x, self._square_y, self._square_size, self._square_size)
+        hs = dp(12)
+        self._handle.pos = (self._square_x + self._square_size - hs / 2.0, self._square_y + self._square_size - hs / 2.0)
+        self._handle.size = (hs, hs)
+
+    def get_cell_px(self):
+        if self.texture is None:
+            return 32
+        disp_w = max(1.0, float(self._img_size[0]))
+        tex_w = max(1.0, float(getattr(self.texture, "width", 1)))
+        ratio = tex_w / disp_w
+        return max(4, int(round(self._square_size * ratio)))
+
+    def on_touch_down(self, touch):
+        if not self.collide_point(*touch.pos):
+            return False
+        if getattr(touch, "is_mouse_scrolling", False):
+            if touch.button == "scrolldown":
+                self.change_zoom(-1)
+                return True
+            if touch.button == "scrollup":
+                self.change_zoom(1)
+                return True
+        hs = dp(12)
+        hx, hy = self._handle.pos
+        if hx <= touch.x <= hx + hs and hy <= touch.y <= hy + hs:
+            self._drag_mode = "resize"
+            return True
+        if self._square_x <= touch.x <= self._square_x + self._square_size and self._square_y <= touch.y <= self._square_y + self._square_size:
+            self._drag_mode = "move"
+            self._drag_offset = (touch.x - self._square_x, touch.y - self._square_y)
+            return True
+        return False
+
+    def on_touch_move(self, touch):
+        if not self._drag_mode:
+            return False
+        if self._drag_mode == "move":
+            ox, oy = self._drag_offset
+            self._square_x = touch.x - ox
+            self._square_y = touch.y - oy
+        elif self._drag_mode == "resize":
+            new_size = max(touch.x - self._square_x, touch.y - self._square_y)
+            self._square_size = max(dp(12), new_size)
+        self._refresh_canvas()
+        return True
+
+    def on_touch_up(self, touch):
+        if self._drag_mode:
+            self._drag_mode = ""
+            return True
+        return False
 
 
 class MapMakerScreen(Screen):
@@ -3417,6 +3552,248 @@ class MapMakerScreen(Screen):
         self._style_panel_button(apply_btn, fill=(0.42, 0.20, 0.16, 0.98))
         apply_btn.bind(on_release=self._apply_map_config_from_ui)
         self.tab_content.add_widget(apply_btn)
+
+        import_btn = GoldButton(text="Importar imagen de mapa", size_hint_y=None, height=dp(40))
+        self._style_panel_button(import_btn, fill=(0.36, 0.19, 0.15, 0.98))
+        import_btn.bind(on_release=lambda *_: self._open_import_map_image_popup())
+        self.tab_content.add_widget(import_btn)
+
+    def _open_import_map_image_popup(self):
+        content = BoxLayout(orientation="vertical", spacing=dp(8), padding=dp(8))
+        content.add_widget(
+            Label(
+                text="Pega la ruta de la imagen y define cuántos píxeles de esa imagen equivalen a 1 celda.",
+                font_name="MonSemiBold",
+                halign="left",
+                valign="middle",
+                color=(0.98, 0.93, 0.86, 1),
+                size_hint_y=None,
+                height=dp(54),
+            )
+        )
+
+        path_row = BoxLayout(size_hint_y=None, height=dp(38), spacing=dp(6))
+        path_input = TextInput(multiline=False, hint_text="Ruta de imagen (png/jpg/webp)", font_name="MonSemiBold")
+        self._style_form_input(path_input)
+        btn_browse = GoldButton(text="Examinar...", size_hint_x=None, width=dp(130))
+        self._style_panel_button(btn_browse, fill=(0.30, 0.17, 0.14, 0.96))
+        path_row.add_widget(path_input)
+        path_row.add_widget(btn_browse)
+        content.add_widget(path_row)
+
+        row = BoxLayout(size_hint_y=None, height=dp(38), spacing=dp(6))
+        row.add_widget(Label(text="Celda en imagen (px)", font_name="MonBold", size_hint_x=None, width=dp(170)))
+        cell_input = TextInput(text="32", multiline=False, input_filter="int", font_name="MonSemiBold")
+        self._style_form_input(cell_input)
+        row.add_widget(cell_input)
+        content.add_widget(row)
+
+        btn_calibrate = GoldButton(text="Ajustar celda visualmente", size_hint_y=None, height=dp(38))
+        self._style_panel_button(btn_calibrate, fill=(0.33, 0.18, 0.14, 0.96))
+        content.add_widget(btn_calibrate)
+
+        btn_row = BoxLayout(size_hint_y=None, height=dp(40), spacing=dp(6))
+        btn_import = GoldButton(text="Importar")
+        btn_cancel = GoldButton(text="Cancelar")
+        self._style_panel_button(btn_import, fill=(0.40, 0.20, 0.16, 0.98))
+        self._style_panel_button(btn_cancel, fill=(0.30, 0.17, 0.14, 0.96))
+        btn_row.add_widget(btn_import)
+        btn_row.add_widget(btn_cancel)
+        content.add_widget(btn_row)
+
+        popup = Popup(title="Importar mapa por imagen", content=content, size_hint=(None, None), size=(dp(560), dp(290)))
+
+        def _pick_native_file(*_args):
+            selected = self._pick_image_file_windows()
+            if selected:
+                path_input.text = selected
+
+        def _open_calibrator(*_args):
+            image_path = self._to_fs_path(str(path_input.text or "").strip())
+            if not image_path or not os.path.isfile(image_path):
+                self._show_info_popup("Ajuste de celda", "Selecciona primero una imagen válida.")
+                return
+            box = BoxLayout(orientation="vertical", spacing=dp(8), padding=dp(8))
+            info = Label(
+                text="Mueve el cuadro y ajusta su tamaño desde la esquina superior derecha.\nDebe cubrir exactamente 1 celda del mapa.",
+                font_name="MonSemiBold",
+                size_hint_y=None,
+                height=dp(52),
+                halign="left",
+                valign="middle",
+                color=(0.98, 0.93, 0.86, 1),
+            )
+            info.bind(size=lambda inst, val: setattr(inst, "text_size", val))
+            box.add_widget(info)
+            calibrator = GridCalibratorWidget(image_path, size_hint=(1, 1))
+            box.add_widget(calibrator)
+            zoom_row = BoxLayout(size_hint_y=None, height=dp(38), spacing=dp(6))
+            zoom_row.add_widget(Label(text="Zoom", font_name="MonBold", size_hint_x=None, width=dp(70)))
+            btn_zoom_out = GoldButton(text="-", size_hint_x=None, width=dp(46))
+            btn_zoom_in = GoldButton(text="+", size_hint_x=None, width=dp(46))
+            zoom_lbl = Label(text="100%", font_name="MonSemiBold", color=(0.98, 0.93, 0.86, 1))
+            zoom_row.add_widget(btn_zoom_out)
+            zoom_row.add_widget(btn_zoom_in)
+            zoom_row.add_widget(zoom_lbl)
+            box.add_widget(zoom_row)
+            footer = BoxLayout(size_hint_y=None, height=dp(40), spacing=dp(6))
+            btn_use = GoldButton(text="Usar tamaño")
+            btn_close = GoldButton(text="Cerrar")
+            self._style_panel_button(btn_use, fill=(0.40, 0.20, 0.16, 0.98))
+            self._style_panel_button(btn_close, fill=(0.30, 0.17, 0.14, 0.96))
+            footer.add_widget(btn_use)
+            footer.add_widget(btn_close)
+            box.add_widget(footer)
+            pop_cal = Popup(title="Calibrar celda", content=box, size_hint=(None, None), size=(dp(760), dp(620)))
+
+            def _use(*_a):
+                cell_input.text = str(calibrator.get_cell_px())
+                pop_cal.dismiss()
+
+            def _sync_zoom_label():
+                zoom_lbl.text = f"{int(round((calibrator._zoom or 1.0) * 100))}%"
+
+            def _zoom_in(*_a):
+                calibrator.change_zoom(1)
+                _sync_zoom_label()
+
+            def _zoom_out(*_a):
+                calibrator.change_zoom(-1)
+                _sync_zoom_label()
+
+            btn_use.bind(on_release=_use)
+            btn_close.bind(on_release=pop_cal.dismiss)
+            btn_zoom_in.bind(on_release=_zoom_in)
+            btn_zoom_out.bind(on_release=_zoom_out)
+            _sync_zoom_label()
+            pop_cal.open()
+
+        def _do_import(*_args):
+            image_path = self._to_fs_path(str(path_input.text or "").strip())
+            try:
+                cell_src = max(4, int(cell_input.text or "32"))
+            except Exception:
+                cell_src = 32
+            ok, message = self._import_map_image(image_path, cell_src)
+            if ok:
+                popup.dismiss()
+                self._show_info_popup("Mapa importado", message)
+            else:
+                self._show_info_popup("Importar mapa", message)
+
+        btn_import.bind(on_release=_do_import)
+        btn_cancel.bind(on_release=popup.dismiss)
+        btn_browse.bind(on_release=_pick_native_file)
+        btn_calibrate.bind(on_release=_open_calibrator)
+        popup.open()
+
+    def _pick_image_file_windows(self):
+        try:
+            class OPENFILENAMEW(ctypes.Structure):
+                _fields_ = [
+                    ("lStructSize", ctypes.c_uint32),
+                    ("hwndOwner", ctypes.c_void_p),
+                    ("hInstance", ctypes.c_void_p),
+                    ("lpstrFilter", ctypes.c_wchar_p),
+                    ("lpstrCustomFilter", ctypes.c_wchar_p),
+                    ("nMaxCustFilter", ctypes.c_uint32),
+                    ("nFilterIndex", ctypes.c_uint32),
+                    ("lpstrFile", ctypes.c_wchar_p),
+                    ("nMaxFile", ctypes.c_uint32),
+                    ("lpstrFileTitle", ctypes.c_wchar_p),
+                    ("nMaxFileTitle", ctypes.c_uint32),
+                    ("lpstrInitialDir", ctypes.c_wchar_p),
+                    ("lpstrTitle", ctypes.c_wchar_p),
+                    ("Flags", ctypes.c_uint32),
+                    ("nFileOffset", ctypes.c_uint16),
+                    ("nFileExtension", ctypes.c_uint16),
+                    ("lpstrDefExt", ctypes.c_wchar_p),
+                    ("lCustData", ctypes.c_void_p),
+                    ("lpfnHook", ctypes.c_void_p),
+                    ("lpTemplateName", ctypes.c_wchar_p),
+                    ("pvReserved", ctypes.c_void_p),
+                    ("dwReserved", ctypes.c_uint32),
+                    ("FlagsEx", ctypes.c_uint32),
+                ]
+
+            buffer = ctypes.create_unicode_buffer(4096)
+            filt = "Imágenes\0*.png;*.jpg;*.jpeg;*.webp;*.bmp\0Todos\0*.*\0\0"
+            ofn = OPENFILENAMEW()
+            ofn.lStructSize = ctypes.sizeof(OPENFILENAMEW)
+            ofn.lpstrFilter = filt
+            ofn.lpstrFile = ctypes.cast(buffer, ctypes.c_wchar_p)
+            ofn.nMaxFile = 4096
+            ofn.lpstrTitle = "Seleccionar imagen de mapa"
+            ofn.Flags = 0x00000008 | 0x00001000 | 0x00080000  # OFN_PATHMUSTEXIST | OFN_FILEMUSTEXIST | OFN_EXPLORER
+            ok = ctypes.windll.comdlg32.GetOpenFileNameW(ctypes.byref(ofn))
+            if ok:
+                return buffer.value
+        except Exception:
+            pass
+        return ""
+
+    def _import_map_image(self, image_path, source_cell_px):
+        if not image_path or not os.path.isfile(image_path):
+            return False, "Ruta inválida. Verifica que el archivo exista."
+        try:
+            src_cell = max(4, int(source_cell_px or 32))
+        except Exception:
+            src_cell = 32
+        try:
+            img = PILImage.open(image_path).convert("RGBA")
+        except Exception as exc:
+            return False, f"No se pudo abrir la imagen.\n{exc}"
+
+        width, height = img.size
+        cols = width // src_cell
+        rows = height // src_cell
+        if cols <= 0 or rows <= 0:
+            return False, "La celda es demasiado grande para esa imagen."
+        max_cells = 12000
+        if cols * rows > max_cells:
+            return False, f"El mapa resultante es demasiado grande ({cols}x{rows}). Aumenta el tamaño de celda o usa una imagen menor."
+
+        base_name = self._sanitize_filename(os.path.splitext(os.path.basename(image_path))[0] or "mapa_importado")
+        tiles_root = os.path.join(self._maps_dir, "imported_tiles")
+        os.makedirs(tiles_root, exist_ok=True)
+        folder_name = f"{base_name}_{int(time.time())}"
+        out_dir = os.path.join(tiles_root, folder_name)
+        os.makedirs(out_dir, exist_ok=True)
+
+        rel_tiles = [["" for _ in range(cols)] for _ in range(rows)]
+        for r in range(rows):
+            for c in range(cols):
+                left = c * src_cell
+                top = r * src_cell
+                crop = img.crop((left, top, left + src_cell, top + src_cell))
+                tile_name = f"tile_{r}_{c}.png"
+                tile_abs = os.path.join(out_dir, tile_name)
+                crop.save(tile_abs, "PNG")
+                rel_tiles[r][c] = os.path.join("saves", "maps", "imported_tiles", folder_name, tile_name)
+
+        self.map_config["name"] = base_name
+        self.map_config["cols"] = cols
+        self.map_config["rows"] = rows
+        if hasattr(self, "map_name_input"):
+            self.map_name_input.text = str(base_name)
+        if hasattr(self, "cols_input"):
+            self.cols_input.text = str(cols)
+        if hasattr(self, "rows_input"):
+            self.rows_input.text = str(rows)
+
+        self._apply_map_config()
+        self.map_tiles = rel_tiles
+        self.map_tile_rotations = [[0 for _ in range(cols)] for _ in range(rows)]
+        self.map_overlay_tiles = [["" for _ in range(cols)] for _ in range(rows)]
+        self.map_overlay_rotations = [[0 for _ in range(cols)] for _ in range(rows)]
+        self.map_overlay_widths = [[1 for _ in range(cols)] for _ in range(rows)]
+        self.map_overlay_heights = [[1 for _ in range(cols)] for _ in range(rows)]
+        self.map_walls = set()
+        self._refresh_map_cells()
+        self._refresh_wall_overlay()
+        self._dirty = True
+        self._loaded_map_filename = ""
+        return True, f"Imagen importada en {cols}x{rows} celdas (celda fuente: {src_cell}px)."
 
     def _toggle_map_flag(self, key):
         self.map_config[key] = not bool(self.map_config.get(key))
